@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-16"?>
+<xs:schema id="Ledger" targetNamespace="http://tempuri.org/Ledger.xsd" xmlns="http://tempuri.org/Ledger.xsd" xmlns:mstns="http://tempuri.org/Ledger.xsd" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:gfdata="urn:schemas-gamma-four-com:xml-gfdata" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:msprop="urn:schemas-microsoft-com:xml-msprop">
+  <xs:element name="Ledger">
+    <xs:complexType>
+      <xs:choice maxOccurs="unbounded">
+        <xs:element name="Account">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="AccountId" gfdata:dataType="System.Guid" type="xs:anyType" />
+              <xs:element name="AccountType" type="xs:string" />
+              <xs:element name="TenantId" gfdata:dataType="System.Guid" type="xs:anyType" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Node">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Description" type="xs:string" minOccurs="0" />
+              <xs:element name="FullName" type="xs:string" />
+              <xs:element name="NodeId" gfdata:dataType="System.Guid" type="xs:string" />
+              <xs:element name="DisplayName" type="xs:string" />
+              <xs:element name="Status" type="xs:string" />
+              <xs:element name="TenantId" gfdata:dataType="System.Guid" type="xs:string" />
+              <xs:element name="NodeType" type="xs:string" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Edge">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="ChildNodeId" gfdata:dataType="System.Guid" type="xs:anyType" />
+              <xs:element name="ParentNodeId" gfdata:dataType="System.Guid" type="xs:anyType" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Symbol">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Code" type="xs:string" />
+              <xs:element name="NodeId" gfdata:dataType="System.Guid" type="xs:anyType" />
+              <xs:element name="Scheme" type="xs:string" />
+              <xs:element name="TenantId" gfdata:dataType="System.Guid" type="xs:anyType" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Tenant">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Name" type="xs:string" />
+              <xs:element name="TenantId" gfdata:dataType="System.Guid" type="xs:anyType" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="User">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Email" type="xs:string" />
+              <xs:element name="UserId" gfdata:dataType="System.Guid" type="xs:anyType" />
+              <xs:element name="Username" type="xs:string" />
+              <xs:element name="UserType" type="xs:string" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:choice>
+    </xs:complexType>
+    <xs:unique name="AccountKey" gfdata:isPrimaryIndex="true">
+      <xs:selector xpath=".//mstns:Account" />
+      <xs:field xpath="mstns:AccountId" />
+    </xs:unique>
+    <xs:unique name="NodeKey" gfdata:isPrimaryIndex="true">
+      <xs:selector xpath=".//mstns:Node" />
+      <xs:field xpath="mstns:NodeId" />
+    </xs:unique>
+    <xs:unique name="EdgeKey" gfdata:isPrimaryIndex="true">
+      <xs:selector xpath=".//mstns:Edge" />
+      <xs:field xpath="mstns:ParentNodeId" />
+      <xs:field xpath="mstns:ChildNodeId" />
+    </xs:unique>
+    <xs:unique name="SymbolKey" gfdata:isPrimaryIndex="true">
+      <xs:selector xpath=".//mstns:Symbol" />
+      <xs:field xpath="mstns:Scheme" />
+      <xs:field xpath="mstns:Code" />
+      <xs:field xpath="mstns:TenantId" />
+    </xs:unique>
+    <xs:unique name="TenantKey" gfdata:isPrimaryIndex="true">
+      <xs:selector xpath=".//mstns:Tenant" />
+      <xs:field xpath="mstns:TenantId" />
+    </xs:unique>
+    <xs:unique name="UserKey" gfdata:isPrimaryIndex="true">
+      <xs:selector xpath=".//mstns:User" />
+      <xs:field xpath="mstns:UserId" />
+    </xs:unique>
+    <xs:keyref name="NodeAccount" refer="NodeKey">
+      <xs:selector xpath=".//mstns:Account" />
+      <xs:field xpath="mstns:AccountId" />
+    </xs:keyref>
+  </xs:element>
+</xs:schema>

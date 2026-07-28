@@ -1,0 +1,74 @@
+name: Build and Publish to NuGet
+
+# Every push/PR builds and tests. Publishing to NuGet.org only happens on a
+# published GitHub Release - that's the deliberate trigger for a public,
+# versioned release, not every merge to main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: '10.0.x'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test --configuration Release --no-build
+
+  publish:
+    # Only on a published release, and only after build-and-test passes.
+    if: github.event_name == 'release'
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    environment: nuget-publish
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Pack
+        # Release tag (e.g. v1.2.3) drives the package version - strip the
+        # leading 'v'. Adjust if you tag releases differently.
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          dotnet pack AtlasLedger.Model/AtlasLedger.Model.csproj \
+            --configuration Release \
+            -p:Version="$VERSION" \
+            --output ./artifacts
+
+      - name: Push to NuGet.org
+        # NUGET_API_KEY is a real GitHub Actions secret - one of the few
+        # deliberate exceptions to the OIDC-everywhere pattern used elsewhere
+        # in this org, since NuGet.org publishing authenticates via API key,
+        # not federated identity. Scope it to this repo's 'nuget-publish'
+        # environment only, not org-wide.
+        run: |
+          dotnet nuget push ./artifacts/*.nupkg \
+            --api-key ${{ secrets.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
