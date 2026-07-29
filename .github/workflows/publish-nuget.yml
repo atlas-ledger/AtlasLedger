@@ -1,15 +1,21 @@
 name: Build and Publish to NuGet
 
-# Every push/PR builds and tests. Publishing to NuGet.org only happens on a
-# published GitHub Release - that's the deliberate trigger for a public,
-# versioned release, not every merge to main.
+# Every push/PR builds and tests. Publishing to NuGet.org happens on every
+# push to main, using whatever <Version> is committed in
+# AtlasLedger.Model.csproj at that moment - versioning is a deliberate,
+# manual decision made in the PR, not computed automatically.
+#
+# Because of that, the ONE thing that must never happen silently is merging
+# to main without bumping <Version> first - NuGet.org packages are
+# immutable, so a forgotten bump means either a failed push, or (worse, if
+# something upstream swallowed the error) a green CI run that published
+# nothing. The "Check version isn't already published" step exists
+# specifically to make that mistake loud and immediate instead.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -38,11 +44,14 @@ jobs:
         run: dotnet test --configuration Release --no-build
 
   publish:
-    # Only on a published release, and only after build-and-test passes.
-    if: github.event_name == 'release'
+    # Only on a push to main (never a PR), and only after build-and-test passes.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build-and-test
     runs-on: ubuntu-latest
     environment: nuget-publish
+    permissions:
+      id-token: write   # required for nuget.org Trusted Publishing (OIDC) - job-level override
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -51,24 +60,53 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Pack
-        # Release tag (e.g. v1.2.3) drives the package version - strip the
-        # leading 'v'. Adjust if you tag releases differently.
+      - name: Check version isn't already published
+        # Reads the actual evaluated <Version> (handles any MSBuild
+        # variables/imports, not just a raw text match on the .csproj) and
+        # fails the workflow BEFORE attempting to pack/push if that exact
+        # version is already on NuGet.org - the guardrail for "forgot to
+        # bump the version before merging."
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION=$(dotnet msbuild AtlasLedger.Model/AtlasLedger.Model.csproj -getProperty:Version)
+          PACKAGE_ID=$(dotnet msbuild AtlasLedger.Model/AtlasLedger.Model.csproj -getProperty:PackageId)
+          PACKAGE_ID_LOWER=$(echo "$PACKAGE_ID" | tr '[:upper:]' '[:lower:]')
+          echo "Checking whether $PACKAGE_ID $VERSION is already published..."
+
+          HTTP_STATUS=$(curl -s -o /tmp/versions.json -w "%{http_code}" "https://api.nuget.org/v3-flatcontainer/$PACKAGE_ID_LOWER/index.json")
+
+          if [ "$HTTP_STATUS" = "404" ]; then
+            echo "No published versions yet - this will be the first release."
+          elif [ "$HTTP_STATUS" = "200" ]; then
+            if jq -e --arg v "$VERSION" '.versions | index($v)' /tmp/versions.json > /dev/null; then
+              echo "::error::Version $VERSION of $PACKAGE_ID is already published to NuGet.org. Bump <Version> in AtlasLedger.Model.csproj before merging to main - published versions are immutable, so this can't be re-pushed."
+              exit 1
+            fi
+            echo "Version $VERSION is new - proceeding."
+          else
+            echo "::error::Unexpected response ($HTTP_STATUS) checking NuGet.org - aborting rather than risk a duplicate-version publish attempt."
+            exit 1
+          fi
+
+      - name: Pack
+        run: |
           dotnet pack AtlasLedger.Model/AtlasLedger.Model.csproj \
             --configuration Release \
-            -p:Version="$VERSION" \
             --output ./artifacts
 
+      - name: NuGet login (OIDC -> short-lived, single-use API key)
+        # Trusted Publishing (https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) -
+        # no long-lived secret stored anywhere. This exchanges a GitHub OIDC
+        # token for a nuget.org API key valid for ONE HOUR and ONE push only,
+        # matching the trusted-publishing policy configured on nuget.org for
+        # this exact repo + workflow file + environment. Requested right
+        # before the push, deliberately - the key expires fast.
+        uses: NuGet/login@v1
+        id: nuget_login
+        with:
+          user: ${{ secrets.NUGET_USER }}   # nuget.org profile name, not email - not sensitive, just kept out of this public workflow file
+
       - name: Push to NuGet.org
-        # NUGET_API_KEY is a real GitHub Actions secret - one of the few
-        # deliberate exceptions to the OIDC-everywhere pattern used elsewhere
-        # in this org, since NuGet.org publishing authenticates via API key,
-        # not federated identity. Scope it to this repo's 'nuget-publish'
-        # environment only, not org-wide.
         run: |
           dotnet nuget push ./artifacts/*.nupkg \
-            --api-key ${{ secrets.NUGET_API_KEY }} \
-            --source https://api.nuget.org/v3/index.json \
-            --skip-duplicate
+            --api-key ${{ steps.nuget_login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json
