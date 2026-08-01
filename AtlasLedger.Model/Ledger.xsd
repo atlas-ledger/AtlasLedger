@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-16"?>
 <xs:schema id="Ledger" targetNamespace="http://tempuri.org/Ledger.xsd" xmlns="http://tempuri.org/Ledger.xsd" xmlns:mstns="http://tempuri.org/Ledger.xsd" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:gfdata="urn:schemas-gamma-four-com:xml-gfdata" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:msprop="urn:schemas-microsoft-com:xml-msprop">
-  <xs:element name="Ledger">
+  <xs:element name="Ledger" gfdata:isMaster="true">
     <xs:complexType>
       <xs:choice maxOccurs="unbounded">
         <xs:element name="Account">
           <xs:complexType>
             <xs:sequence>
               <xs:element name="AccountId" gfdata:dataType="System.Guid" type="xs:anyType" />
-              <xs:element name="AccountType" type="xs:string" />
+              <xs:element name="AccountType" gfdata:dataType="AtlasLedger.Model.AccountType" type="xs:string" />
               <xs:element name="TenantId" gfdata:dataType="System.Guid" type="xs:anyType" />
             </xs:sequence>
           </xs:complexType>
@@ -18,10 +18,10 @@
               <xs:element name="Description" type="xs:string" minOccurs="0" />
               <xs:element name="FullName" type="xs:string" />
               <xs:element name="NodeId" gfdata:dataType="System.Guid" type="xs:string" />
+              <xs:element name="NodeType" gfdata:dataType="AtlasLedger.Model.NodeType" type="xs:string" />
               <xs:element name="DisplayName" type="xs:string" />
               <xs:element name="Status" type="xs:string" />
               <xs:element name="TenantId" gfdata:dataType="System.Guid" type="xs:string" />
-              <xs:element name="NodeType" type="xs:string" />
             </xs:sequence>
           </xs:complexType>
         </xs:element>
@@ -36,9 +36,21 @@
         <xs:element name="Symbol">
           <xs:complexType>
             <xs:sequence>
-              <xs:element name="Code" type="xs:string" />
+              <xs:element name="Code">
+                <xs:simpleType>
+                  <xs:restriction base="xs:string">
+                    <xs:maxLength value="32" />
+                  </xs:restriction>
+                </xs:simpleType>
+              </xs:element>
               <xs:element name="NodeId" gfdata:dataType="System.Guid" type="xs:anyType" />
-              <xs:element name="Scheme" type="xs:string" />
+              <xs:element name="Scheme">
+                <xs:simpleType>
+                  <xs:restriction base="xs:string">
+                    <xs:maxLength value="32" />
+                  </xs:restriction>
+                </xs:simpleType>
+              </xs:element>
               <xs:element name="TenantId" gfdata:dataType="System.Guid" type="xs:anyType" />
             </xs:sequence>
           </xs:complexType>
@@ -57,7 +69,7 @@
               <xs:element name="Email" type="xs:string" />
               <xs:element name="UserId" gfdata:dataType="System.Guid" type="xs:anyType" />
               <xs:element name="Username" type="xs:string" />
-              <xs:element name="UserType" type="xs:string" />
+              <xs:element name="UserType" gfdata:dataType="AtlasLedger.Model.UserType" type="xs:string" />
             </xs:sequence>
           </xs:complexType>
         </xs:element>
@@ -93,6 +105,10 @@
     <xs:keyref name="NodeAccount" refer="NodeKey">
       <xs:selector xpath=".//mstns:Account" />
       <xs:field xpath="mstns:AccountId" />
+    </xs:keyref>
+    <xs:keyref name="NodeUser" refer="NodeKey">
+      <xs:selector xpath=".//mstns:User" />
+      <xs:field xpath="mstns:UserId" />
     </xs:keyref>
   </xs:element>
 </xs:schema>

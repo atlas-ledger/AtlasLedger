@@ -37,22 +37,20 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Provides ControllerBase, DbContext-adjacent HTTP types, etc. to a plain
-         class library WITHOUT the old, deprecated Microsoft.AspNetCore /
-         Microsoft.AspNetCore.Mvc NuGet packages (removed below) - those are
-         1.x/2.x-era packages whose contents folded into the shared framework
-         in 3.0 and no longer provide real ASP.NET Core 10 types. This project
-         previously only compiled because AtlasLedgerApi (Sdk.Web) masked the
-         gap - as a standalone NuGet package, that masking goes away. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Asp.Versioning.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Asp.Versioning.Abstractions" Version="10.1.0" />
     <PackageReference Include="DotNext" Version="6.5.0" />
     <PackageReference Include="DotNext.Threading" Version="6.5.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.10" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.10" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.10" />
     <PackageReference Include="Microsoft.OpenApi" Version="2.11.0" />
     <PackageReference Include="StyleCop.Analyzers" Version="1.2.0-beta.556">
       <PrivateAssets>all</PrivateAssets>

@@ -390,7 +390,7 @@ namespace AtlasLedger.Model.DataTransferObjects
         /// Gets or sets the AccountType.
         /// </summary>
         [JsonPropertyName("accountType")]
-        public string AccountType { get; set; } = string.Empty;
+        public AtlasLedger.Model.AccountType AccountType { get; set; }
 
         /// <summary>
         /// Gets the Name.
@@ -580,7 +580,7 @@ namespace AtlasLedger.Model.DataTransferObjects
         /// Gets or sets the NodeType.
         /// </summary>
         [JsonPropertyName("nodeType")]
-        public string NodeType { get; set; } = string.Empty;
+        public AtlasLedger.Model.NodeType NodeType { get; set; }
 
         /// <summary>
         /// Gets or sets the RowVersion.
@@ -855,7 +855,7 @@ namespace AtlasLedger.Model.DataTransferObjects
         /// Gets or sets the UserType.
         /// </summary>
         [JsonPropertyName("userType")]
-        public string UserType { get; set; } = string.Empty;
+        public AtlasLedger.Model.UserType UserType { get; set; }
 
         /// <inheritdoc/>
         public override bool Equals(object? obj)
@@ -945,7 +945,7 @@ namespace AtlasLedger.Model.Master
         /// Gets or sets the AccountType.
         /// </summary>
         [JsonPropertyName("accountType")]
-        public string AccountType { get; set; } = string.Empty;
+        public AtlasLedger.Model.AccountType AccountType { get; set; }
 
         /// <summary>
         /// Gets or sets the parent <see cref="Node"/> row.
@@ -1658,6 +1658,313 @@ namespace AtlasLedger.Model.Master
             else
             {
                 throw new KeyNotFoundException();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Controller for <see cref="Account"/> rows.
+    /// </summary>
+    /// <param name="ledger">The data model.</param>
+    /// <param name="ledgerContext">The database context.</param>
+    /// <param name="logger">The log device.</param>
+    [Route("ledger/[controller]")]
+    [ApiController]
+    [Authorize]
+    public partial class AccountsController(Ledger ledger, LedgerContext ledgerContext, ILogger<AccountsController> logger) : ControllerBase
+    {
+        /// <summary>
+        /// The data model.
+        /// </summary>
+        private readonly Ledger ledger = ledger;
+
+        /// <summary>
+        /// The database context.
+        /// </summary>
+        private readonly LedgerContext ledgerContext = ledgerContext;
+
+        /// <summary>
+        /// The log device.
+        /// </summary>
+        private ILogger logger = logger;
+
+        /// <summary>
+        /// Removes a <see cref="Account"/> row.
+        /// </summary>
+        /// <param name="accountId">The AccountId key.</param>
+        /// <param name="account">The <see cref="Account"/> row to be deleted.</param>
+        /// <returns>The result of applying the delete action.</returns>
+        [HttpDelete("{accountId}")]
+        public async Task<IActionResult> DeleteAccount([FromRoute] System.Guid accountId, [FromBody] Account account)
+        {
+            if (!this.ModelState.IsValid)
+            {
+                return this.BadRequest(this.ModelState);
+            }
+
+            try
+            {
+                using var asyncTransaction = new AsyncTransaction();
+                await this.ledger.Accounts.EnterWriteLockAsync().ConfigureAwait(false);
+                if (this.ledger.Accounts.Find(accountId) != null)
+                {
+                    var removedRow = await this.ledger.Accounts.RemoveAsync(account).ConfigureAwait(false);
+                    if (removedRow != null)
+                    {
+                        this.ledgerContext.Accounts.Remove(account);
+                        await this.ledgerContext.SaveChangesAsync();
+                    }
+
+                    asyncTransaction.Commit();
+                }
+
+                return this.Ok(account);
+            }
+            catch (ConcurrencyException concurrencyException)
+            {
+                this.logger.LogError(concurrencyException, "{message}", concurrencyException.Message);
+                return this.StatusCode(StatusCodes.Status412PreconditionFailed);
+            }
+            catch (ConstraintException constraintException)
+            {
+                this.logger.LogError(constraintException, "{message}", constraintException.Message);
+                return this.StatusCode(StatusCodes.Status422UnprocessableEntity);
+            }
+            catch (OperationCanceledException operationCanceledException)
+            {
+                this.logger.LogError(operationCanceledException, "{message}", operationCanceledException.Message);
+                return this.StatusCode(StatusCodes.Status408RequestTimeout);
+            }
+            catch (Exception exception)
+            {
+                this.logger.LogError(exception, "{message}", exception.Message);
+                return this.BadRequest($"{exception.GetType()}: {exception.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Removes a collection of <see cref="Account"/> rows.
+        /// </summary>
+        /// <param name="accounts">A collection of <see cref="Account"/> rows.</param>
+        /// <returns>The result of applying the delete action.</returns>
+        [HttpDelete]
+        public async Task<IActionResult> DeleteAccounts([FromBody] IEnumerable<Account> accounts)
+        {
+            if (!this.ModelState.IsValid)
+            {
+                return this.BadRequest(this.ModelState);
+            }
+
+            try
+            {
+                using var asyncTransaction = new AsyncTransaction();
+                await this.ledger.Accounts.EnterWriteLockAsync().ConfigureAwait(false);
+                var deletedRows = await this.ledger.Accounts.RemoveAsync(accounts).ConfigureAwait(false);
+                this.ledgerContext.Accounts.RemoveRange(deletedRows);
+                await this.ledgerContext.SaveChangesAsync();
+                asyncTransaction.Commit();
+                return this.Ok(deletedRows);
+            }
+            catch (ConcurrencyException concurrencyException)
+            {
+                this.logger.LogError(concurrencyException, "{message}", concurrencyException.Message);
+                return this.StatusCode(StatusCodes.Status412PreconditionFailed);
+            }
+            catch (ConstraintException constraintException)
+            {
+                this.logger.LogError(constraintException, "{message}", constraintException.Message);
+                return this.StatusCode(StatusCodes.Status422UnprocessableEntity);
+            }
+            catch (OperationCanceledException operationCanceledException)
+            {
+                this.logger.LogError(operationCanceledException, "{message}", operationCanceledException.Message);
+                return this.StatusCode(StatusCodes.Status408RequestTimeout);
+            }
+            catch (Exception exception)
+            {
+                this.logger.LogError(exception, "{message}", exception.Message);
+                return this.BadRequest($"{exception.GetType()}: {exception.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Gets a specific <see cref="Account"/> row.
+        /// </summary>
+        /// <param name="accountId">The AccountId key.</param>
+        /// <returns>The row matching the key or NotFound.</returns>
+        [HttpGet("{accountId}")]
+        public async Task<IActionResult> GetAccount([FromRoute] System.Guid accountId)
+        {
+            if (!this.ModelState.IsValid)
+            {
+                return this.BadRequest(this.ModelState);
+            }
+
+            try
+            {
+                using var asyncTransaction = new AsyncTransaction();
+                await this.ledger.Accounts.EnterReadLockAsync().ConfigureAwait(false);
+                var existingRow = this.ledger.Accounts.Find(accountId);
+                if (existingRow == null)
+                {
+                    return this.NotFound();
+                }
+
+                await existingRow.EnterReadLockAsync().ConfigureAwait(false);
+                return this.Ok(new Account(existingRow));
+            }
+            catch (OperationCanceledException operationCanceledException)
+            {
+                this.logger.LogError(operationCanceledException, "{message}", operationCanceledException.Message);
+                return this.StatusCode(StatusCodes.Status408RequestTimeout);
+            }
+            catch (Exception exception)
+            {
+                this.logger.LogError(exception, "{message}", exception.Message);
+                return this.BadRequest($"{exception.GetType()}: {exception.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Gets a collection of <see cref="Account"/> rows.
+        /// </summary>
+        /// <returns>A collection of <see cref="Account"/> rows.</returns>
+        [HttpGet]
+        public async Task<IActionResult> GetAccounts()
+        {
+            if (!this.ModelState.IsValid)
+            {
+                return this.BadRequest(this.ModelState);
+            }
+
+            try
+            {
+                using var asyncTransaction = new AsyncTransaction();
+                await this.ledger.Accounts.EnterReadLockAsync().ConfigureAwait(false);
+                var existingRows = new List<Account>();
+                foreach (var existingRow in this.ledger.Accounts)
+                {
+                    await existingRow.EnterReadLockAsync().ConfigureAwait(false);
+                    existingRows.Add(new Account(existingRow));
+                }
+
+                return this.Ok(existingRows);
+            }
+            catch (OperationCanceledException operationCanceledException)
+            {
+                this.logger.LogError(operationCanceledException, "{message}", operationCanceledException.Message);
+                return this.StatusCode(StatusCodes.Status408RequestTimeout);
+            }
+            catch (Exception exception)
+            {
+                this.logger.LogError(exception, "{message}", exception.Message);
+                return this.BadRequest($"{exception.GetType()}: {exception.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Patches the <see cref="Account"/> table.
+        /// </summary>
+        /// <param name="accounts">A collection of <see cref="Account"/> rows.</param>
+        /// <returns>The result of applying the patch action.</returns>
+        [HttpPatch]
+        public async Task<IActionResult> PatchAccountsAsync([FromBody] IEnumerable<Account> accounts)
+        {
+            if (!this.ModelState.IsValid)
+            {
+                return this.BadRequest(this.ModelState);
+            }
+
+            try
+            {
+                using var asyncTransaction = new AsyncTransaction();
+                await this.ledger.Accounts.EnterWriteLockAsync().ConfigureAwait(false);
+                await this.ledger.Nodes.EnterReadLockAsync().ConfigureAwait(false);
+                (var addedRows, var updatedRows) = await this.ledger.Accounts.PatchAsync(accounts).ConfigureAwait(false);
+                this.ledgerContext.Accounts.AddRange(addedRows);
+                this.ledgerContext.Accounts.UpdateRange(updatedRows);
+                await this.ledgerContext.SaveChangesAsync().ConfigureAwait(false);
+                asyncTransaction.Commit();
+                return this.Ok(addedRows.Concat(updatedRows));
+            }
+            catch (ConcurrencyException concurrencyException)
+            {
+                this.logger.LogError(concurrencyException, "{message}", concurrencyException.Message);
+                return this.StatusCode(StatusCodes.Status412PreconditionFailed);
+            }
+            catch (ConstraintException constraintException)
+            {
+                this.logger.LogError(constraintException, "{message}", constraintException.Message);
+                return this.StatusCode(StatusCodes.Status422UnprocessableEntity);
+            }
+            catch (OperationCanceledException operationCanceledException)
+            {
+                this.logger.LogError(operationCanceledException, "{message}", operationCanceledException.Message);
+                return this.StatusCode(StatusCodes.Status408RequestTimeout);
+            }
+            catch (Exception exception)
+            {
+                this.logger.LogError(exception, "{message}", exception.Message);
+                return this.BadRequest($"{exception.GetType()}: {exception.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Puts the <see cref="Account"/> row.
+        /// </summary>
+        /// <param name="accountId">The AccountId key.</param>
+        /// <param name="account">The <see cref="Account"/> row.</param>
+        /// <returns>The result of applying the put action.</returns>
+        [HttpPut("{accountId}")]
+        public async Task<IActionResult> PutAccount([FromRoute] System.Guid accountId, [FromBody] Account account)
+        {
+            if (!this.ModelState.IsValid)
+            {
+                return this.BadRequest(this.ModelState);
+            }
+
+            try
+            {
+                using var asyncTransaction = new AsyncTransaction();
+                await this.ledger.Accounts.EnterWriteLockAsync().ConfigureAwait(false);
+                (var addedRow, var updatedRow) = await this.ledger.Accounts.PutAsync(account).ConfigureAwait(false);
+                if (addedRow != null)
+                {
+                    this.ledgerContext.Add(addedRow);
+                    await this.ledgerContext.SaveChangesAsync();
+                    asyncTransaction.Commit();
+                    return this.Ok(addedRow);
+                }
+
+                if (updatedRow != null)
+                {
+                    this.ledgerContext.Update(updatedRow);
+                    await this.ledgerContext.SaveChangesAsync();
+                    asyncTransaction.Commit();
+                    return this.Ok(updatedRow);
+                }
+
+                throw new InvalidOperationException();
+            }
+            catch (ConcurrencyException concurrencyException)
+            {
+                this.logger.LogError(concurrencyException, "{message}", concurrencyException.Message);
+                return this.StatusCode(StatusCodes.Status412PreconditionFailed);
+            }
+            catch (ConstraintException constraintException)
+            {
+                this.logger.LogError(constraintException, "{message}", constraintException.Message);
+                return this.StatusCode(StatusCodes.Status422UnprocessableEntity);
+            }
+            catch (OperationCanceledException operationCanceledException)
+            {
+                this.logger.LogError(operationCanceledException, "{message}", operationCanceledException.Message);
+                return this.StatusCode(StatusCodes.Status408RequestTimeout);
+            }
+            catch (Exception exception)
+            {
+                this.logger.LogError(exception, "{message}", exception.Message);
+                return this.BadRequest($"{exception.GetType()}: {exception.Message}");
             }
         }
     }
@@ -2827,12 +3134,12 @@ namespace AtlasLedger.Model.Master
             modelBuilder.Entity<Node>().ToTable("Node");
             modelBuilder.Entity<Node>().Property(n => n.FullName).IsRequired();
             modelBuilder.Entity<Node>().Property(n => n.NodeId).IsRequired();
+            modelBuilder.Entity<Node>().Property(n => n.NodeType).IsRequired();
             modelBuilder.Entity<Node>().Property(n => n.DisplayName).IsRequired();
             modelBuilder.Entity<Node>().Property(n => n.Status).IsRequired();
             modelBuilder.Entity<Node>().Property(n => n.TenantId).IsRequired();
-            modelBuilder.Entity<Node>().Property(n => n.NodeType).IsRequired();
             modelBuilder.Entity<Node>().Property(n => n.RowVersion).IsRequired();
-            modelBuilder.Entity<Node>().Ignore(n => n.Accounts);
+            modelBuilder.Entity<Node>().Ignore(n => n.Accounts).Ignore(n => n.Users);
             modelBuilder.Entity<Node>().HasKey(n => n.NodeId);
             modelBuilder.Entity<Edge>().ToTable("Edge");
             modelBuilder.Entity<Edge>().Property(e => e.ChildNodeId).IsRequired();
@@ -2841,9 +3148,9 @@ namespace AtlasLedger.Model.Master
             modelBuilder.Entity<Edge>();
             modelBuilder.Entity<Edge>().HasKey(e => new { e.ParentNodeId, e.ChildNodeId });
             modelBuilder.Entity<Symbol>().ToTable("Symbol");
-            modelBuilder.Entity<Symbol>().Property(s => s.Code).IsRequired();
+            modelBuilder.Entity<Symbol>().Property(s => s.Code).IsRequired().HasMaxLength(32);
             modelBuilder.Entity<Symbol>().Property(s => s.NodeId).IsRequired();
-            modelBuilder.Entity<Symbol>().Property(s => s.Scheme).IsRequired();
+            modelBuilder.Entity<Symbol>().Property(s => s.Scheme).IsRequired().HasMaxLength(32);
             modelBuilder.Entity<Symbol>().Property(s => s.TenantId).IsRequired();
             modelBuilder.Entity<Symbol>().Property(s => s.RowVersion).IsRequired();
             modelBuilder.Entity<Symbol>();
@@ -2860,7 +3167,7 @@ namespace AtlasLedger.Model.Master
             modelBuilder.Entity<User>().Property(u => u.Username).IsRequired();
             modelBuilder.Entity<User>().Property(u => u.UserType).IsRequired();
             modelBuilder.Entity<User>().Property(u => u.RowVersion).IsRequired();
-            modelBuilder.Entity<User>();
+            modelBuilder.Entity<User>().Ignore(u => u.Node);
             modelBuilder.Entity<User>().HasKey(u => u.UserId);
         }
     }
@@ -2908,7 +3215,7 @@ namespace AtlasLedger.Model.Master
                 return this.BadRequest(this.ModelState);
             }
 
-            var userId = Guid.Empty;
+            var userId = this.User.GetUserId();
             try
             {
                 using var asyncTransaction = new AsyncTransaction();
@@ -3170,6 +3477,7 @@ namespace AtlasLedger.Model.Master
             this.RowVersion = node.RowVersion;
             this.Status = node.Status;
             this.TenantId = node.TenantId;
+            this.Users.UnionWith(node.Users);
         }
 
         /// <summary>
@@ -3222,7 +3530,7 @@ namespace AtlasLedger.Model.Master
         /// Gets or sets the NodeType.
         /// </summary>
         [JsonPropertyName("nodeType")]
-        public string NodeType { get; set; } = string.Empty;
+        public AtlasLedger.Model.NodeType NodeType { get; set; }
 
         /// <summary>
         /// Gets or sets the RowVersion.
@@ -3243,6 +3551,12 @@ namespace AtlasLedger.Model.Master
         public System.Guid TenantId { get; set; }
 
         /// <summary>
+        /// Gets the child <see cref="User"/> rows.
+        /// </summary>
+        [JsonIgnore]
+        public HashSet<User> Users { get; } = new HashSet<User>();
+
+        /// <summary>
         /// Deep copy of a <see cref="Node"/> row.
         /// </summary>
         /// <param name="node">The destination <see cref="Node"/> row.</param>
@@ -3258,6 +3572,8 @@ namespace AtlasLedger.Model.Master
             this.RowVersion = node.RowVersion;
             this.Status = node.Status;
             this.TenantId = node.TenantId;
+            this.Users.Clear();
+            this.Users.UnionWith(node.Users);
         }
 
         /// <summary>
@@ -3701,6 +4017,7 @@ namespace AtlasLedger.Model.Master
                     await foundRow.EnterWriteLockAsync().ConfigureAwait(false);
                     ConcurrencyException.ThrowIfNotEqual(node.RowVersion, foundRow.RowVersion);
                     ConstraintException.ThrowIfTrue(foundRow.Accounts.Count != 0, "NodeAccount");
+                    ConstraintException.ThrowIfTrue(foundRow.Users.Count != 0, "NodeUser");
                     var originalRow = new Node(foundRow);
                     foundRow.RowVersion = this.ledger.IncrementRowVersion();
                     this.dictionary.Remove(foundRow.NodeId);
@@ -3734,6 +4051,7 @@ namespace AtlasLedger.Model.Master
                 await foundRow.EnterWriteLockAsync().ConfigureAwait(false);
                 ConcurrencyException.ThrowIfNotEqual(node.RowVersion, foundRow.RowVersion);
                 ConstraintException.ThrowIfTrue(foundRow.Accounts.Count != 0, "NodeAccount");
+                ConstraintException.ThrowIfTrue(foundRow.Users.Count != 0, "NodeUser");
                 var originalRow = new Node(foundRow);
                 foundRow.RowVersion = this.ledger.IncrementRowVersion();
                 this.dictionary.Remove(foundRow.NodeId);
@@ -6170,6 +6488,7 @@ namespace AtlasLedger.Model.Master
         public User(User user)
         {
             this.Email = user.Email;
+            this.Node = user.Node;
             this.RowVersion = user.RowVersion;
             this.UserId = user.UserId;
             this.Username = user.Username;
@@ -6196,6 +6515,12 @@ namespace AtlasLedger.Model.Master
         public string Email { get; set; } = string.Empty;
 
         /// <summary>
+        /// Gets or sets the parent <see cref="Node"/> row.
+        /// </summary>
+        [JsonIgnore]
+        public Node? Node { get; set; }
+
+        /// <summary>
         /// Gets or sets the RowVersion.
         /// </summary>
         [JsonPropertyName("rowVersion")]
@@ -6217,7 +6542,7 @@ namespace AtlasLedger.Model.Master
         /// Gets or sets the UserType.
         /// </summary>
         [JsonPropertyName("userType")]
-        public string UserType { get; set; } = string.Empty;
+        public AtlasLedger.Model.UserType UserType { get; set; }
 
         /// <summary>
         /// Deep copy of a <see cref="User"/> row.
@@ -6226,6 +6551,7 @@ namespace AtlasLedger.Model.Master
         public void CopyFrom(User user)
         {
             this.Email = user.Email;
+            this.Node = user.Node;
             this.RowVersion = user.RowVersion;
             this.UserId = user.UserId;
             this.Username = user.Username;
@@ -6364,23 +6690,29 @@ namespace AtlasLedger.Model.Master
         /// </summary>
         /// <param name="user">The <see cref="User"/> row.</param>
         /// <returns>The added <see cref="User"/> row.</returns>
-        public Task<User> AddAsync(User user)
+        public async Task<User> AddAsync(User user)
         {
             var enlistmentState = this.EnlistmentState;
             ArgumentNullException.ThrowIfNull(enlistmentState);
+            var addedNode = this.ledger.Nodes.Find(user.UserId);
+            ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+            await addedNode.EnterWriteLockAsync().ConfigureAwait(false);
             var originalRow = new User(user);
+            user.Node = addedNode;
             user.RowVersion = this.ledger.IncrementRowVersion();
+            addedNode.Users.Add(user);
             this.dictionary.Add(user.UserId, user);
             enlistmentState.RollbackActions.Add(() =>
             {
                 user.CopyFrom(originalRow);
+                addedNode.Users.Remove(user);
                 this.dictionary.Remove(user.UserId);
             });
             enlistmentState.CommitActions.Add(() =>
             {
                 this.OnRowChanged(DataAction.Add, user);
             });
-            return Task.FromResult(user);
+            return user;
         }
 
         /// <summary>
@@ -6388,19 +6720,25 @@ namespace AtlasLedger.Model.Master
         /// </summary>
         /// <param name="users">The collection of <see cref="User"/> rows.</param>
         /// <returns>The added <see cref="User"/> rows.</returns>
-        public Task<IEnumerable<User>> AddAsync(IEnumerable<User> users)
+        public async Task<IEnumerable<User>> AddAsync(IEnumerable<User> users)
         {
             var enlistmentState = this.EnlistmentState;
             ArgumentNullException.ThrowIfNull(enlistmentState);
             var addedRows = new List<User>();
             foreach (var user in users)
             {
+                var addedNode = this.ledger.Nodes.Find(user.UserId);
+                ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                await addedNode.EnterWriteLockAsync().ConfigureAwait(false);
                 var originalRow = new User(user);
+                user.Node = addedNode;
                 user.RowVersion = this.ledger.IncrementRowVersion();
+                addedNode.Users.Add(user);
                 this.dictionary.Add(user.UserId, user);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     user.CopyFrom(originalRow);
+                    addedNode.Users.Remove(user);
                     this.dictionary.Remove(user.UserId);
                 });
                 enlistmentState.CommitActions.Add(() =>
@@ -6410,7 +6748,7 @@ namespace AtlasLedger.Model.Master
                 addedRows.Add(user);
             }
 
-            return Task.FromResult<IEnumerable<User>>(addedRows);
+            return addedRows;
         }
 
         /// <summary>
@@ -6516,6 +6854,14 @@ namespace AtlasLedger.Model.Master
         {
             foreach (var user in users)
             {
+                var node = this.ledger.Nodes.Find(user.UserId);
+                if (node == null)
+                {
+                    throw new ConstraintException("NodeUser");
+                }
+
+                node.Users.Add(user);
+                user.Node = node;
                 this.dictionary.Add(user.UserId, user);
                 this.ledger.RowVersion = user.RowVersion;
                 this.OnRowChanged(DataAction.Add, user);
@@ -6560,15 +6906,26 @@ namespace AtlasLedger.Model.Master
                 {
                     await foundRow.EnterWriteLockAsync().ConfigureAwait(false);
                     ConcurrencyException.ThrowIfNotEqual(user.RowVersion, foundRow.RowVersion);
+                    var removedNode = this.ledger.Nodes.Find(foundRow.UserId);
+                    ArgumentNullException.ThrowIfNull(removedNode);
+                    await removedNode.EnterWriteLockAsync().ConfigureAwait(false);
+                    var addedNode = this.ledger.Nodes.Find(user.UserId);
+                    ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                    await addedNode.EnterWriteLockAsync().ConfigureAwait(false);
                     var originalRow = new User(foundRow);
                     foundRow.Email = user.Email;
+                    foundRow.Node = addedNode;
                     foundRow.RowVersion = this.ledger.IncrementRowVersion();
                     foundRow.UserId = user.UserId;
                     foundRow.Username = user.Username;
                     foundRow.UserType = user.UserType;
+                    removedNode.Users.Remove(foundRow);
+                    addedNode.Users.Add(foundRow);
                     enlistmentState.RollbackActions.Add(() =>
                     {
                         foundRow.CopyFrom(originalRow);
+                        removedNode.Users.Add(foundRow);
+                        addedNode.Users.Remove(foundRow);
                     });
                     enlistmentState.CommitActions.Add(() =>
                     {
@@ -6578,12 +6935,18 @@ namespace AtlasLedger.Model.Master
                 }
                 else
                 {
+                    var addedNode = this.ledger.Nodes.Find(user.UserId);
+                    ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                    await addedNode.EnterWriteLockAsync().ConfigureAwait(false);
                     var originalRow = new User(user);
+                    user.Node = addedNode;
                     user.RowVersion = this.ledger.IncrementRowVersion();
+                    addedNode.Users.Add(user);
                     this.dictionary.Add(user.UserId, user);
                     enlistmentState.RollbackActions.Add(() =>
                     {
                         user.CopyFrom(originalRow);
+                        addedNode.Users.Remove(user);
                         this.dictionary.Remove(user.UserId);
                     });
                     enlistmentState.CommitActions.Add(() =>
@@ -6616,15 +6979,26 @@ namespace AtlasLedger.Model.Master
             {
                 await foundRow.EnterWriteLockAsync().ConfigureAwait(false);
                 ConcurrencyException.ThrowIfNotEqual(user.RowVersion, foundRow.RowVersion);
+                var removedNode = this.ledger.Nodes.Find(foundRow.UserId);
+                ArgumentNullException.ThrowIfNull(removedNode);
+                await removedNode.EnterWriteLockAsync().ConfigureAwait(false);
+                var addedNode = this.ledger.Nodes.Find(user.UserId);
+                ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                await addedNode.EnterWriteLockAsync().ConfigureAwait(false);
                 var originalRow = new User(foundRow);
                 foundRow.Email = user.Email;
+                foundRow.Node = addedNode;
                 foundRow.RowVersion = this.ledger.IncrementRowVersion();
                 foundRow.UserId = user.UserId;
                 foundRow.Username = user.Username;
                 foundRow.UserType = user.UserType;
+                removedNode.Users.Remove(foundRow);
+                addedNode.Users.Add(foundRow);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     foundRow.CopyFrom(originalRow);
+                    removedNode.Users.Add(foundRow);
+                    addedNode.Users.Remove(foundRow);
                 });
                 enlistmentState.CommitActions.Add(() =>
                 {
@@ -6634,12 +7008,18 @@ namespace AtlasLedger.Model.Master
             }
             else
             {
+                var addedNode = this.ledger.Nodes.Find(user.UserId);
+                ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                await addedNode.EnterWriteLockAsync().ConfigureAwait(false);
                 var originalRow = new User(user);
+                user.Node = addedNode;
                 user.RowVersion = this.ledger.IncrementRowVersion();
+                addedNode.Users.Add(user);
                 this.dictionary.Add(user.UserId, user);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     user.CopyFrom(originalRow);
+                    addedNode.Users.Remove(user);
                     this.dictionary.Remove(user.UserId);
                 });
                 enlistmentState.CommitActions.Add(() =>
@@ -6666,12 +7046,18 @@ namespace AtlasLedger.Model.Master
                 {
                     await foundRow.EnterWriteLockAsync().ConfigureAwait(false);
                     ConcurrencyException.ThrowIfNotEqual(user.RowVersion, foundRow.RowVersion);
+                    var removedNode = this.ledger.Nodes.Find(user.UserId);
+                    ArgumentNullException.ThrowIfNull(removedNode);
+                    await removedNode.EnterWriteLockAsync().ConfigureAwait(false);
                     var originalRow = new User(foundRow);
+                    foundRow.Node = null;
                     foundRow.RowVersion = this.ledger.IncrementRowVersion();
+                    removedNode.Users.Remove(foundRow);
                     this.dictionary.Remove(foundRow.UserId);
                     enlistmentState.RollbackActions.Add(() =>
                     {
                         foundRow.CopyFrom(originalRow);
+                        removedNode.Users.Add(foundRow);
                         this.dictionary.Add(foundRow.UserId, foundRow);
                     });
                     enlistmentState.CommitActions.Add(() =>
@@ -6698,12 +7084,18 @@ namespace AtlasLedger.Model.Master
             {
                 await foundRow.EnterWriteLockAsync().ConfigureAwait(false);
                 ConcurrencyException.ThrowIfNotEqual(user.RowVersion, foundRow.RowVersion);
+                var removedNode = this.ledger.Nodes.Find(user.UserId);
+                ArgumentNullException.ThrowIfNull(removedNode);
+                await removedNode.EnterWriteLockAsync().ConfigureAwait(false);
                 var originalRow = new User(foundRow);
+                foundRow.Node = null;
                 foundRow.RowVersion = this.ledger.IncrementRowVersion();
+                removedNode.Users.Remove(foundRow);
                 this.dictionary.Remove(foundRow.UserId);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     foundRow.CopyFrom(originalRow);
+                    removedNode.Users.Add(foundRow);
                     this.dictionary.Add(foundRow.UserId, foundRow);
                 });
                 enlistmentState.CommitActions.Add(() =>
@@ -6772,15 +7164,26 @@ namespace AtlasLedger.Model.Master
                 {
                     await foundRow.EnterWriteLockAsync().ConfigureAwait(false);
                     ConcurrencyException.ThrowIfNotEqual(user.RowVersion, foundRow.RowVersion);
+                    var removedNode = this.ledger.Nodes.Find(foundRow.UserId);
+                    ArgumentNullException.ThrowIfNull(removedNode);
+                    await removedNode.EnterWriteLockAsync().ConfigureAwait(false);
+                    var addedNode = this.ledger.Nodes.Find(user.UserId);
+                    ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                    await addedNode.EnterWriteLockAsync().ConfigureAwait(false);
                     var originalRow = new User(foundRow);
                     foundRow.Email = user.Email;
+                    foundRow.Node = addedNode;
                     foundRow.RowVersion = this.ledger.IncrementRowVersion();
                     foundRow.UserId = user.UserId;
                     foundRow.Username = user.Username;
                     foundRow.UserType = user.UserType;
+                    removedNode.Users.Remove(foundRow);
+                    addedNode.Users.Add(foundRow);
                     enlistmentState.RollbackActions.Add(() =>
                     {
                         foundRow.CopyFrom(originalRow);
+                        removedNode.Users.Add(foundRow);
+                        addedNode.Users.Remove(foundRow);
                     });
                     enlistmentState.CommitActions.Add(() =>
                     {
@@ -6809,15 +7212,26 @@ namespace AtlasLedger.Model.Master
             {
                 await foundRow.EnterWriteLockAsync().ConfigureAwait(false);
                 ConcurrencyException.ThrowIfNotEqual(user.RowVersion, foundRow.RowVersion);
+                var removedNode = this.ledger.Nodes.Find(foundRow.UserId);
+                ArgumentNullException.ThrowIfNull(removedNode);
+                await removedNode.EnterWriteLockAsync().ConfigureAwait(false);
+                var addedNode = this.ledger.Nodes.Find(user.UserId);
+                ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                await addedNode.EnterWriteLockAsync().ConfigureAwait(false);
                 var originalRow = new User(foundRow);
                 foundRow.Email = user.Email;
+                foundRow.Node = addedNode;
                 foundRow.RowVersion = this.ledger.IncrementRowVersion();
                 foundRow.UserId = user.UserId;
                 foundRow.Username = user.Username;
                 foundRow.UserType = user.UserType;
+                removedNode.Users.Remove(foundRow);
+                addedNode.Users.Add(foundRow);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     foundRow.CopyFrom(originalRow);
+                    removedNode.Users.Add(foundRow);
+                    addedNode.Users.Remove(foundRow);
                 });
                 enlistmentState.CommitActions.Add(() =>
                 {
@@ -7049,6 +7463,7 @@ namespace AtlasLedger.Model.Master
             {
                 using var asyncTransaction = new AsyncTransaction();
                 await this.ledger.Users.EnterWriteLockAsync().ConfigureAwait(false);
+                await this.ledger.Nodes.EnterReadLockAsync().ConfigureAwait(false);
                 (var addedRows, var updatedRows) = await this.ledger.Users.PatchAsync(users).ConfigureAwait(false);
                 this.ledgerContext.Users.AddRange(addedRows);
                 this.ledgerContext.Users.UpdateRange(updatedRows);
@@ -7210,7 +7625,7 @@ namespace AtlasLedger.Model.Slave
         /// Gets or sets the AccountType.
         /// </summary>
         [JsonPropertyName("accountType")]
-        public string AccountType { get; set; } = string.Empty;
+        public AtlasLedger.Model.AccountType AccountType { get; set; }
 
         /// <summary>
         /// Gets or sets the parent <see cref="Node"/> row.
@@ -9851,6 +10266,7 @@ namespace AtlasLedger.Model.Slave
             this.RowVersion = node.RowVersion;
             this.Status = node.Status;
             this.TenantId = node.TenantId;
+            this.Users.UnionWith(node.Users);
         }
 
         /// <summary>
@@ -9903,7 +10319,7 @@ namespace AtlasLedger.Model.Slave
         /// Gets or sets the NodeType.
         /// </summary>
         [JsonPropertyName("nodeType")]
-        public string NodeType { get; set; } = string.Empty;
+        public AtlasLedger.Model.NodeType NodeType { get; set; }
 
         /// <summary>
         /// Gets or sets the RowVersion.
@@ -9924,6 +10340,12 @@ namespace AtlasLedger.Model.Slave
         public System.Guid TenantId { get; set; }
 
         /// <summary>
+        /// Gets the child <see cref="User"/> rows.
+        /// </summary>
+        [JsonIgnore]
+        public HashSet<User> Users { get; } = new HashSet<User>();
+
+        /// <summary>
         /// Deep copy of a <see cref="Node"/> row.
         /// </summary>
         /// <param name="node">The destination <see cref="Node"/> row.</param>
@@ -9939,6 +10361,8 @@ namespace AtlasLedger.Model.Slave
             this.RowVersion = node.RowVersion;
             this.Status = node.Status;
             this.TenantId = node.TenantId;
+            this.Users.Clear();
+            this.Users.UnionWith(node.Users);
         }
 
         /// <summary>
@@ -10370,6 +10794,7 @@ namespace AtlasLedger.Model.Slave
                 {
                     await foundRow.EnterWriteLockAsync().ConfigureAwait(true);
                     ConstraintException.ThrowIfTrue(foundRow.Accounts.Count != 0, "NodeAccount");
+                    ConstraintException.ThrowIfTrue(foundRow.Users.Count != 0, "NodeUser");
                     var originalRow = new Node(foundRow);
                     foundRow.RowVersion = node.RowVersion;
                     this.dictionary.Remove(foundRow.NodeId);
@@ -10402,6 +10827,7 @@ namespace AtlasLedger.Model.Slave
             {
                 await foundRow.EnterWriteLockAsync().ConfigureAwait(true);
                 ConstraintException.ThrowIfTrue(foundRow.Accounts.Count != 0, "NodeAccount");
+                ConstraintException.ThrowIfTrue(foundRow.Users.Count != 0, "NodeUser");
                 var originalRow = new Node(foundRow);
                 foundRow.RowVersion = node.RowVersion;
                 this.dictionary.Remove(foundRow.NodeId);
@@ -11882,6 +12308,7 @@ namespace AtlasLedger.Model.Slave
         public User(User user)
         {
             this.Email = user.Email;
+            this.Node = user.Node;
             this.RowVersion = user.RowVersion;
             this.UserId = user.UserId;
             this.Username = user.Username;
@@ -11908,6 +12335,12 @@ namespace AtlasLedger.Model.Slave
         public string Email { get; set; } = string.Empty;
 
         /// <summary>
+        /// Gets or sets the parent <see cref="Node"/> row.
+        /// </summary>
+        [JsonIgnore]
+        public Node? Node { get; set; }
+
+        /// <summary>
         /// Gets or sets the RowVersion.
         /// </summary>
         [JsonPropertyName("rowVersion")]
@@ -11929,7 +12362,7 @@ namespace AtlasLedger.Model.Slave
         /// Gets or sets the UserType.
         /// </summary>
         [JsonPropertyName("userType")]
-        public string UserType { get; set; } = string.Empty;
+        public AtlasLedger.Model.UserType UserType { get; set; }
 
         /// <summary>
         /// Deep copy of a <see cref="User"/> row.
@@ -11938,6 +12371,7 @@ namespace AtlasLedger.Model.Slave
         public void CopyFrom(User user)
         {
             this.Email = user.Email;
+            this.Node = user.Node;
             this.RowVersion = user.RowVersion;
             this.UserId = user.UserId;
             this.Username = user.Username;
@@ -12071,22 +12505,28 @@ namespace AtlasLedger.Model.Slave
         /// </summary>
         /// <param name="user">The <see cref="User"/> row.</param>
         /// <returns>The added <see cref="User"/> row.</returns>
-        public Task<User> AddAsync(User user)
+        public async Task<User> AddAsync(User user)
         {
             var enlistmentState = this.EnlistmentState;
             ArgumentNullException.ThrowIfNull(enlistmentState);
+            var addedNode = this.ledger.Nodes.Find(user.UserId);
+            ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+            await addedNode.EnterWriteLockAsync().ConfigureAwait(true);
             var originalRow = new User(user);
+            user.Node = addedNode;
+            addedNode.Users.Add(user);
             this.dictionary.Add(user.UserId, user);
             enlistmentState.RollbackActions.Add(() =>
             {
                 user.CopyFrom(originalRow);
+                addedNode.Users.Remove(user);
                 this.dictionary.Remove(user.UserId);
             });
             enlistmentState.CommitActions.Add(() =>
             {
                 this.OnRowChanged(DataAction.Add, user);
             });
-            return Task.FromResult(user);
+            return user;
         }
 
         /// <summary>
@@ -12094,18 +12534,24 @@ namespace AtlasLedger.Model.Slave
         /// </summary>
         /// <param name="users">The collection of <see cref="User"/> rows.</param>
         /// <returns>The added <see cref="User"/> rows.</returns>
-        public Task<IEnumerable<User>> AddAsync(IEnumerable<User> users)
+        public async Task<IEnumerable<User>> AddAsync(IEnumerable<User> users)
         {
             var enlistmentState = this.EnlistmentState;
             ArgumentNullException.ThrowIfNull(enlistmentState);
             var addedRows = new List<User>();
             foreach (var user in users)
             {
+                var addedNode = this.ledger.Nodes.Find(user.UserId);
+                ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                await addedNode.EnterWriteLockAsync().ConfigureAwait(true);
                 var originalRow = new User(user);
+                user.Node = addedNode;
+                addedNode.Users.Add(user);
                 this.dictionary.Add(user.UserId, user);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     user.CopyFrom(originalRow);
+                    addedNode.Users.Remove(user);
                     this.dictionary.Remove(user.UserId);
                 });
                 enlistmentState.CommitActions.Add(() =>
@@ -12115,7 +12561,7 @@ namespace AtlasLedger.Model.Slave
                 addedRows.Add(user);
             }
 
-            return Task.FromResult<IEnumerable<User>>(addedRows);
+            return addedRows;
         }
 
         /// <summary>
@@ -12221,6 +12667,14 @@ namespace AtlasLedger.Model.Slave
         {
             foreach (var user in users)
             {
+                var node = this.ledger.Nodes.Find(user.UserId);
+                if (node == null)
+                {
+                    throw new ConstraintException("NodeUser");
+                }
+
+                node.Users.Add(user);
+                user.Node = node;
                 this.dictionary.Add(user.UserId, user);
                 this.ledger.RowVersion = user.RowVersion;
                 this.OnRowChanged(DataAction.Add, user);
@@ -12264,15 +12718,26 @@ namespace AtlasLedger.Model.Slave
                 if (this.dictionary.TryGetValue(user.UserId, out var foundRow))
                 {
                     await foundRow.EnterWriteLockAsync().ConfigureAwait(true);
+                    var removedNode = this.ledger.Nodes.Find(foundRow.UserId);
+                    ArgumentNullException.ThrowIfNull(removedNode);
+                    await removedNode.EnterWriteLockAsync().ConfigureAwait(true);
+                    var addedNode = this.ledger.Nodes.Find(user.UserId);
+                    ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                    await addedNode.EnterWriteLockAsync().ConfigureAwait(true);
                     var originalRow = new User(foundRow);
                     foundRow.Email = user.Email;
+                    foundRow.Node = addedNode;
                     foundRow.RowVersion = user.RowVersion;
                     foundRow.UserId = user.UserId;
                     foundRow.Username = user.Username;
                     foundRow.UserType = user.UserType;
+                    removedNode.Users.Remove(foundRow);
+                    addedNode.Users.Add(foundRow);
                     enlistmentState.RollbackActions.Add(() =>
                     {
                         foundRow.CopyFrom(originalRow);
+                        removedNode.Users.Add(foundRow);
+                        addedNode.Users.Remove(foundRow);
                     });
                     enlistmentState.CommitActions.Add(() =>
                     {
@@ -12282,11 +12747,17 @@ namespace AtlasLedger.Model.Slave
                 }
                 else
                 {
+                    var addedNode = this.ledger.Nodes.Find(user.UserId);
+                    ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                    await addedNode.EnterWriteLockAsync().ConfigureAwait(true);
                     var originalRow = new User(user);
+                    user.Node = addedNode;
+                    addedNode.Users.Add(user);
                     this.dictionary.Add(user.UserId, user);
                     enlistmentState.RollbackActions.Add(() =>
                     {
                         user.CopyFrom(originalRow);
+                        addedNode.Users.Remove(user);
                         this.dictionary.Remove(user.UserId);
                     });
                     enlistmentState.CommitActions.Add(() =>
@@ -12318,15 +12789,26 @@ namespace AtlasLedger.Model.Slave
             if (this.dictionary.TryGetValue(user.UserId, out var foundRow))
             {
                 await foundRow.EnterWriteLockAsync().ConfigureAwait(true);
+                var removedNode = this.ledger.Nodes.Find(foundRow.UserId);
+                ArgumentNullException.ThrowIfNull(removedNode);
+                await removedNode.EnterWriteLockAsync().ConfigureAwait(true);
+                var addedNode = this.ledger.Nodes.Find(user.UserId);
+                ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                await addedNode.EnterWriteLockAsync().ConfigureAwait(true);
                 var originalRow = new User(foundRow);
                 foundRow.Email = user.Email;
+                foundRow.Node = addedNode;
                 foundRow.RowVersion = user.RowVersion;
                 foundRow.UserId = user.UserId;
                 foundRow.Username = user.Username;
                 foundRow.UserType = user.UserType;
+                removedNode.Users.Remove(foundRow);
+                addedNode.Users.Add(foundRow);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     foundRow.CopyFrom(originalRow);
+                    removedNode.Users.Add(foundRow);
+                    addedNode.Users.Remove(foundRow);
                 });
                 enlistmentState.CommitActions.Add(() =>
                 {
@@ -12336,11 +12818,17 @@ namespace AtlasLedger.Model.Slave
             }
             else
             {
+                var addedNode = this.ledger.Nodes.Find(user.UserId);
+                ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                await addedNode.EnterWriteLockAsync().ConfigureAwait(true);
                 var originalRow = new User(user);
+                user.Node = addedNode;
+                addedNode.Users.Add(user);
                 this.dictionary.Add(user.UserId, user);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     user.CopyFrom(originalRow);
+                    addedNode.Users.Remove(user);
                     this.dictionary.Remove(user.UserId);
                 });
                 enlistmentState.CommitActions.Add(() =>
@@ -12366,12 +12854,18 @@ namespace AtlasLedger.Model.Slave
                 if (this.dictionary.TryGetValue(user.UserId, out var foundRow))
                 {
                     await foundRow.EnterWriteLockAsync().ConfigureAwait(true);
+                    var removedNode = this.ledger.Nodes.Find(user.UserId);
+                    ArgumentNullException.ThrowIfNull(removedNode);
+                    await removedNode.EnterWriteLockAsync().ConfigureAwait(true);
                     var originalRow = new User(foundRow);
+                    foundRow.Node = null;
                     foundRow.RowVersion = user.RowVersion;
+                    removedNode.Users.Remove(foundRow);
                     this.dictionary.Remove(foundRow.UserId);
                     enlistmentState.RollbackActions.Add(() =>
                     {
                         foundRow.CopyFrom(originalRow);
+                        removedNode.Users.Add(foundRow);
                         this.dictionary.Add(foundRow.UserId, foundRow);
                     });
                     enlistmentState.CommitActions.Add(() =>
@@ -12397,12 +12891,18 @@ namespace AtlasLedger.Model.Slave
             if (this.dictionary.TryGetValue(user.UserId, out var foundRow))
             {
                 await foundRow.EnterWriteLockAsync().ConfigureAwait(true);
+                var removedNode = this.ledger.Nodes.Find(user.UserId);
+                ArgumentNullException.ThrowIfNull(removedNode);
+                await removedNode.EnterWriteLockAsync().ConfigureAwait(true);
                 var originalRow = new User(foundRow);
+                foundRow.Node = null;
                 foundRow.RowVersion = user.RowVersion;
+                removedNode.Users.Remove(foundRow);
                 this.dictionary.Remove(foundRow.UserId);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     foundRow.CopyFrom(originalRow);
+                    removedNode.Users.Add(foundRow);
                     this.dictionary.Add(foundRow.UserId, foundRow);
                 });
                 enlistmentState.CommitActions.Add(() =>
@@ -12470,15 +12970,26 @@ namespace AtlasLedger.Model.Slave
                 if (this.dictionary.TryGetValue(user.UserId, out var foundRow))
                 {
                     await foundRow.EnterWriteLockAsync().ConfigureAwait(true);
+                    var removedNode = this.ledger.Nodes.Find(foundRow.UserId);
+                    ArgumentNullException.ThrowIfNull(removedNode);
+                    await removedNode.EnterWriteLockAsync().ConfigureAwait(true);
+                    var addedNode = this.ledger.Nodes.Find(user.UserId);
+                    ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                    await addedNode.EnterWriteLockAsync().ConfigureAwait(true);
                     var originalRow = new User(foundRow);
                     foundRow.Email = user.Email;
+                    foundRow.Node = addedNode;
                     foundRow.RowVersion = user.RowVersion;
                     foundRow.UserId = user.UserId;
                     foundRow.Username = user.Username;
                     foundRow.UserType = user.UserType;
+                    removedNode.Users.Remove(foundRow);
+                    addedNode.Users.Add(foundRow);
                     enlistmentState.RollbackActions.Add(() =>
                     {
                         foundRow.CopyFrom(originalRow);
+                        removedNode.Users.Add(foundRow);
+                        addedNode.Users.Remove(foundRow);
                     });
                     enlistmentState.CommitActions.Add(() =>
                     {
@@ -12506,15 +13017,26 @@ namespace AtlasLedger.Model.Slave
             if (this.dictionary.TryGetValue(user.UserId, out var foundRow))
             {
                 await foundRow.EnterWriteLockAsync().ConfigureAwait(true);
+                var removedNode = this.ledger.Nodes.Find(foundRow.UserId);
+                ArgumentNullException.ThrowIfNull(removedNode);
+                await removedNode.EnterWriteLockAsync().ConfigureAwait(true);
+                var addedNode = this.ledger.Nodes.Find(user.UserId);
+                ConstraintException.ThrowIfNull(addedNode, "NodeUser");
+                await addedNode.EnterWriteLockAsync().ConfigureAwait(true);
                 var originalRow = new User(foundRow);
                 foundRow.Email = user.Email;
+                foundRow.Node = addedNode;
                 foundRow.RowVersion = user.RowVersion;
                 foundRow.UserId = user.UserId;
                 foundRow.Username = user.Username;
                 foundRow.UserType = user.UserType;
+                removedNode.Users.Remove(foundRow);
+                addedNode.Users.Add(foundRow);
                 enlistmentState.RollbackActions.Add(() =>
                 {
                     foundRow.CopyFrom(originalRow);
+                    removedNode.Users.Add(foundRow);
+                    addedNode.Users.Remove(foundRow);
                 });
                 enlistmentState.CommitActions.Add(() =>
                 {

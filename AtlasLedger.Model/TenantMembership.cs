@@ -1,5 +1,5 @@
 // <copyright file="TenantMembership.cs" company="Tangent Atlas">
-//    Copyright © AtlasLedger. All rights reserved.
+//    Copyright © Tangent Atlas. All rights reserved.
 // </copyright>
 // <author>Donald Airey</author>
 using System.Collections.Concurrent;
@@ -87,9 +87,9 @@ public sealed class TenantMembership(Ledger ledger) : ITenantMembership, IDispos
     /// <summary>
     /// Adds or removes a user from the operator set based on the user's type.
     /// </summary>
-    private void ApplyOperator(Guid userId, string userType)
+    private void ApplyOperator(Guid userId, UserType userType)
     {
-        if (string.Equals(userType, OperatorUserType, StringComparison.Ordinal))
+        if (userType == UserType.Administrator)
         {
             this.operators.TryAdd(userId, 0);
         }
