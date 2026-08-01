@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -11,7 +11,8 @@
   <!-- NuGet packaging metadata -->
   <PropertyGroup>
     <PackageId>AtlasLedger.Model</PackageId>
-    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.1</AssemblyVersion>
+    <Version>0.1.1</Version>
     <Authors>Donald Airey</Authors>
     <Company>Tangent Atlas</Company>
     <Description>An open-source financial ledger engine: account/tenant modeling, an in-memory graph data model with async row-level locking, and a generated REST API surface over it.</Description>
